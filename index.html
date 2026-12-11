@@ -1817,5 +1817,10 @@ loadState();
 UI.cycle=thisCycle();
 render();
 </script>
+<!-- ===== المزامنة السحابية (جوجل + Firestore) ===== -->
+<script src="./firebase-config.js"></script>
+<script>window.CLOUD_APP_ID='masrof';window.CLOUD_KEY='masrof.v2';window.CLOUD_APP_LABEL='مصروف البيت';</script>
+<script type="module" src="./cloud.js"></script>
 </body>
 </html>
+

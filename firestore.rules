@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // كل برنامج بيحفظ بيانات كل مستخدم في مستند واحد:
+    // apps/{appId}/users/{uid}
+    match /apps/{appId}/users/{uid} {
+
+      function mine() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      // المستند بيحتوي 3 حقول بس، والبيانات نص أقل من 900 كيلوبايت
+      function validDoc() {
+        return request.resource.data.keys().hasOnly(['data', 'at', 'updatedAt'])
+            && request.resource.data.data is string
+            && request.resource.data.data.size() < 900000;
+      }
+
+      allow get, list: if mine();
+      allow create, update: if mine() && validDoc();
+      allow delete: if false;
+    }
+
+    // أي حاجة تانية مقفولة
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

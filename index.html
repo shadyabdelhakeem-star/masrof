@@ -254,10 +254,13 @@ pre.csv{direction:ltr;text-align:left;background:#0b1220;color:#d7e3ee;border-ra
 </head>
 <body>
 <div id="app"></div>
+<script>/* مفتاح التخزين حسب الحساب المسجل — لازم يشتغل قبل البرنامج */
+(function(){try{var u=localStorage.getItem('masrof.activeUid');if(u){window.__APP_KEY_OVERRIDE='masrof.v2.u.'+u;}}catch(e){}})();
+</script>
 <script>
 'use strict';
 /* ============ ثوابت وأدوات ============ */
-var KEY = 'masrof.v2';
+var KEY = (window.__APP_KEY_OVERRIDE || 'masrof.v2');
 var MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 var WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';

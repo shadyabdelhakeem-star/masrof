@@ -267,14 +267,14 @@ var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 var FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 
 var DEFAULT_CATS = [
-  { id:'baqala', name:'بقالة', em:'🛒', pct:32 },
-  { id:'lahma', name:'لحوم', em:'🥩', pct:23 },
-  { id:'khodar', name:'خضروات', em:'🥬', pct:18 },
-  { id:'asmak', name:'أسماك', em:'🐟', pct:12 },
-  { id:'monzafat', name:'منظفات', em:'🧼', pct:5 },
-  { id:'okhra', name:'أخرى', em:'📦', pct:5 },
-  { id:'tasali', name:'تسالي', em:'🍿', pct:3 },
-  { id:'fakha', name:'فاكهة', em:'🍎', pct:2 }
+  { id:'baqala', name:'بقالة', em:'🛒', pct:0 },
+  { id:'lahma', name:'لحوم', em:'🥩', pct:0 },
+  { id:'khodar', name:'خضروات', em:'🥬', pct:0 },
+  { id:'asmak', name:'أسماك', em:'🐟', pct:0 },
+  { id:'monzafat', name:'منظفات', em:'🧼', pct:0 },
+  { id:'okhra', name:'أخرى', em:'📦', pct:0 },
+  { id:'tasali', name:'تسالي', em:'🍿', pct:0 },
+  { id:'fakha', name:'فاكهة', em:'🍎', pct:0 }
 ];
 var DEFAULT_BILLS = [
   { id:'kahraba', name:'كهرباء', em:'⚡', fixed:0, day:0, from:'' },
@@ -282,7 +282,7 @@ var DEFAULT_BILLS = [
   { id:'ghaz', name:'غاز', em:'🔥', fixed:0, day:0, from:'' },
   { id:'ardey', name:'تليفون أرضي', em:'☎️', fixed:0, day:0, from:'' },
   { id:'vodafone', name:'فودافون', em:'📱', fixed:0, day:0, from:'' },
-  { id:'rent', name:'إيجار الشقة', em:'🏠', fixed:0, day:1, from:'' }
+  { id:'rent', name:'إيجار الشقة', em:'🏠', fixed:0, day:0, from:'' }
 ];
 var SECTIONS = {
   personal: { title:'مصروف شخصي', em:'🙋', hint:'كل مصاريفك الشخصية بعيد عن البيت', items:[
@@ -303,20 +303,33 @@ function iso(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDat
 function parseISO(s){ var p=String(s||'').split('-'); return new Date(+p[0],(+p[1]||1)-1,(+p[2])||1,12,0,0,0); }
 function todayISO(){ return iso(new Date()); }
 function isDateStr(s){ return /^\d{4}-\d{2}-\d{2}$/.test(String(s||'')); }
+/* يوم بداية الدورة: بيتحدد من الإعدادات (افتراضي 23) */
+function cycleDay(){ var d=Math.round(num(S && S.settings ? S.settings.cycleDay : 0, 0)); return (d>=1 && d<=31) ? d : 0; }
+function cycleDayEff(){ var d=cycleDay(); return d>0 ? d : 1; }
+function cycleReady(){ return cycleDay()>0; }
+function daysInMonth(y,m){ return new Date(y,m+1,0).getDate(); }
+function dayClamp(y,m,day){ return Math.min(day, daysInMonth(y,m)); }
+function cycleStartFromMonth(ym){ var p=String(ym||'').split('-'); var y=+p[0], m=(+p[1]||1)-1; return iso(new Date(y,m,dayClamp(y,m,cycleDayEff()),12)); }
 function cycleStartOf(dateStr){
-  var d=parseISO(dateStr);
   if(!isDateStr(dateStr)) return iso(new Date());
-  if(d.getDate()>=23) return iso(new Date(d.getFullYear(),d.getMonth(),23,12));
-  return iso(new Date(d.getFullYear(),d.getMonth()-1,23,12));
+  var d=parseISO(dateStr), cd=cycleDayEff(), y=d.getFullYear(), m=d.getMonth();
+  if(d.getDate()>=dayClamp(y,m,cd)) return iso(new Date(y,m,dayClamp(y,m,cd),12));
+  var py=new Date(y,m-1,1);
+  return iso(new Date(py.getFullYear(),py.getMonth(),dayClamp(py.getFullYear(),py.getMonth(),cd),12));
 }
-function cycleEndOf(startStr){ var d=parseISO(startStr); return iso(new Date(d.getFullYear(),d.getMonth()+1,22,12)); }
-function cycleLabel(s){ var a=parseISO(s), b=parseISO(cycleEndOf(s)); return '23 '+MONTHS[a.getMonth()]+' – 22 '+MONTHS[b.getMonth()]; }
-function cycleFull(s){ var a=parseISO(s), b=parseISO(cycleEndOf(s)); return '23 '+MONTHS[a.getMonth()]+' '+a.getFullYear()+' – 22 '+MONTHS[b.getMonth()]+' '+b.getFullYear(); }
+function cycleEndOf(startStr){
+  var d=parseISO(startStr), cd=cycleDayEff();
+  var ns=new Date(d.getFullYear(),d.getMonth()+1,dayClamp(d.getFullYear(),d.getMonth()+1,cd),12);
+  if(ns.getTime()<=d.getTime()) ns=new Date(d.getFullYear(),d.getMonth()+2,dayClamp(d.getFullYear(),d.getMonth()+2,cd),12);
+  return iso(new Date(ns.getFullYear(),ns.getMonth(),ns.getDate()-1,12));
+}
+function cycleLabel(s){ var a=parseISO(s), b=parseISO(cycleEndOf(s)); return a.getDate()+' '+MONTHS[a.getMonth()]+' – '+b.getDate()+' '+MONTHS[b.getMonth()]; }
+function cycleFull(s){ var a=parseISO(s), b=parseISO(cycleEndOf(s)); return a.getDate()+' '+MONTHS[a.getMonth()]+' '+a.getFullYear()+' – '+b.getDate()+' '+MONTHS[b.getMonth()]+' '+b.getFullYear(); }
 function cycleSub(s){ var a=parseISO(s), b=parseISO(cycleEndOf(s)); return ''+a.getFullYear()+(a.getFullYear()!==b.getFullYear()?' – '+b.getFullYear():''); }
 function cycleNum(s){ return parseISO(cycleEndOf(s)).getMonth()+1; }
 function cycleName(s){ return 'شهر '+cycleNum(s); }
 function monthLabel(s){ return cycleName(s)+' · '+cycleLabel(s); }
-function shiftCycle(s,dir){ var p=s.split('-'); return iso(new Date(+p[0],+p[1]-1+dir,23,12)); }
+function shiftCycle(s,dir){ var p=s.split('-'); var y=+p[0], m=+p[1]-1+dir, mm=new Date(y,m,1); return iso(new Date(mm.getFullYear(),mm.getMonth(),dayClamp(mm.getFullYear(),mm.getMonth(),cycleDayEff()),12)); }
 function thisCycle(){ return cycleStartOf(todayISO()); }
 function addDays(s,n){ var d=parseISO(s); return iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()+n,12)); }
 function weekStartOf(s){ var d=parseISO(s); return addDays(s,-((d.getDay()+1)%7)); }
@@ -343,7 +356,7 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){retu
 /* ============ الحالة الافتراضية ============ */
 function defaultSettings(){
   return {
-    budget: 0, wifeShare: 0, incomeFixed: 0, incomeVar: 0,
+    budget: 0, wifeShare: 0, wifePct: 0, alertPct: 0, incomeFixed: 0, incomeVar: 0, cycleDay: 0,
     cats: DEFAULT_CATS.map(function(c){ return {id:c.id,name:c.name,em:c.em,pct:c.pct}; }),
     bills: DEFAULT_BILLS.map(function(b){ return {id:b.id,name:b.name,em:b.em,fixed:0,day:b.day,from:''}; }),
     girls: { names:[], lessons:[], platform:{ name:'منصة', a:0 } }
@@ -363,18 +376,18 @@ function defaultState(){
 
 /* ثوابت التطبيق القديم — تُستخدم عند استيراد نسخة قديمة فقط */
 var LEGACY = {
-  budget: 6000, wifeShare: 1000, incomeFixed: 10000, incomeVar: 2000,
-  rent: { amount:2500, day:1, from:'2026-11-23' },
-  platform: 125,
+  budget: 0, wifeShare: 0, incomeFixed: 0, incomeVar: 0,
+  rent: { amount:0, day:0, from:'' },
+  platform: 0,
   names: [ {id:'rawan',name:'روان',em:'📚'}, {id:'arwa',name:'أروى',em:'📗'}, {id:'renad',name:'ريناد',em:'🧒'} ],
   lessons: [
-    {girl:'rawan',wd:6,a:25},{girl:'rawan',wd:2,a:25},
-    {girl:'arwa',wd:1,a:20},{girl:'arwa',wd:2,a:35},{girl:'arwa',wd:4,a:20},{girl:'arwa',wd:5,a:35}
+    {girl:'rawan',wd:6,a:0},{girl:'rawan',wd:2,a:0},
+    {girl:'arwa',wd:1,a:0},{girl:'arwa',wd:2,a:0},{girl:'arwa',wd:4,a:0},{girl:'arwa',wd:5,a:0}
   ],
   carry: {
-    '2026-08-23': { early:75, cats:{ baqala:2106, lahma:1355, khodar:885, asmak:735, monzafat:381, okhra:340, tasali:180, fakha:80 } },
-    '2026-09-23': { early:75, cats:{ baqala:1887, lahma:1450, khodar:755, asmak:825, monzafat:338, okhra:340, tasali:180, fakha:180 } },
-    '2026-10-23': { early:75, cats:{ baqala:1914, lahma:1290, khodar:595, asmak:645, monzafat:298, okhra:275, tasali:185, fakha:90 } }
+    '2026-08-23': { early:null, cats:{ baqala:2106, lahma:1355, khodar:885, asmak:735, monzafat:381, okhra:340, tasali:180, fakha:80 } },
+    '2026-09-23': { early:null, cats:{ baqala:1887, lahma:1450, khodar:755, asmak:825, monzafat:338, okhra:340, tasali:180, fakha:180 } },
+    '2026-10-23': { early:null, cats:{ baqala:1914, lahma:1290, khodar:595, asmak:645, monzafat:298, okhra:275, tasali:185, fakha:90 } }
   }
 };
 
@@ -400,7 +413,7 @@ function normBills(map){
   Object.keys(src).forEach(function(k){
     var recs = src[k];
     if(!recs || typeof recs!=='object') return;
-    var key = /^\d{4}-\d{2}$/.test(k) ? k+'-23' : (isDateStr(k)? cycleStartOf(k) : k);
+    var key = /^\d{4}-\d{2}$/.test(k) ? k : (isDateStr(k) ? String(k) : k);
     var row={};
     Object.keys(recs).forEach(function(id){ var r=normBillRec(recs[id]); if(r) row[id]=r; });
     if(Object.keys(row).length) out[key]=row;
@@ -422,8 +435,11 @@ function normSettings(s){
   if(!s || typeof s!=='object') return d;
   d.budget = Math.max(0, num(s.budget,0));
   d.wifeShare = Math.max(0, num(s.wifeShare,0));
+  d.wifePct = clamp(num(s.wifePct,0),0,100);
+  d.alertPct = clamp(num(s.alertPct,0),0,100);
   d.incomeFixed = Math.max(0, num(s.incomeFixed,0));
   d.incomeVar = Math.max(0, num(s.incomeVar,0));
+  d.cycleDay = clamp(Math.round(num(s.cycleDay,0)),0,31);
   if(Array.isArray(s.cats) && s.cats.length){
     d.cats = s.cats.map(function(c){ return { id:String(c.id), name:String(c.name||''), em:String(c.em||'📦'), pct:Math.max(0,num(c.pct,0)) }; });
   }
@@ -457,7 +473,7 @@ function normState(raw){
     Object.keys(raw.carry).forEach(function(k){
       var c=raw.carry[k]; if(!c || typeof c!=='object') return;
       var cats={}; if(c.cats && typeof c.cats==='object'){ Object.keys(c.cats).forEach(function(id){ cats[id]=num(c.cats[id],0); }); }
-      s.carry[cycleStartOf(k)] = { cats:cats, early: (c.early===null||c.early===undefined)?null:num(c.early,null), src:String(c.src||'') };
+      s.carry[isDateStr(k) ? String(k) : cycleStartOf(k)] = { cats:cats, early: (c.early===null||c.early===undefined)?null:num(c.early,null), src:String(c.src||'') };
     });
   }
   if(raw.at) s.at = String(raw.at);
@@ -509,6 +525,7 @@ function migrateLegacyKeys(){
 /* ============ حسابات ============ */
 function catById(id){ var a=S.settings.cats; for(var i=0;i<a.length;i++){ if(a[i].id===id) return a[i]; } return null; }
 function planOf(cat){ return Math.round(num(S.settings.budget,0)*num(cat.pct,0)/100); }
+function wifeShareOf(budget){ var p=num(S.settings.wifePct,0); if(p>0) return Math.round(num(budget,0)*p/100); return Math.min(num(S.settings.wifeShare,0), num(budget,0)); }
 function carryOf(cycle){ return S.carry[cycle] || null; }
 function catSpent(cycle, id){
   var t=0, c=carryOf(cycle);
@@ -557,7 +574,7 @@ function billOf(cs, id){
   Object.keys(S.bills).sort().forEach(function(k){
     var row=S.bills[k]||{}; var r=row[id];
     if(!r) return;
-    var eff = isDateStr(r.d) ? cycleStartOf(r.d) : (/^\d{4}-\d{2}$/.test(k)? k+'-23' : k);
+    var eff = isDateStr(r.d) ? cycleStartOf(r.d) : (/^\d{4}-\d{2}$/.test(k)? cycleStartFromMonth(k) : k);
     if(eff===cs) found={ a:num(r.a,0), d:String(r.d||''), p:!!r.p, n:String(r.n||'') };
   });
   if(!found) found = billAuto(cs,id);
@@ -599,7 +616,7 @@ function platOf(cs){
   var found=null, exact=false;
   Object.keys(S.girls.platform).sort().forEach(function(k){
     var r=S.girls.platform[k]; if(!r) return;
-    var eff = isDateStr(r.d) ? cycleStartOf(r.d) : (/^\d{4}-\d{2}$/.test(k)? k+'-23':k);
+    var eff = isDateStr(r.d) ? cycleStartOf(r.d) : (/^\d{4}-\d{2}$/.test(k)? cycleStartFromMonth(k):k);
     if(eff!==cs) return;
     var isExact = (k===cs);
     if(!found || (isExact&&!exact) || (isExact===exact && !!r.p && !found.p)){ found=r; exact=isExact; }
@@ -778,7 +795,7 @@ function downloadFile(text, name, mime){
 function importLegacy(d){
   var st=defaultState();
   st.settings=defaultSettings();
-  st.settings.budget = num(d.budget,0)>0 ? num(d.budget,0) : LEGACY.budget;
+  st.settings.budget = Math.max(0, num(d.budget,0));
   st.settings.wifeShare = LEGACY.wifeShare;
   st.settings.incomeFixed = LEGACY.incomeFixed;
   st.settings.incomeVar = LEGACY.incomeVar;
@@ -882,9 +899,9 @@ function sheetHTML(){
 }
 function headerHTML(){
   return '<header class="hdr"><div class="hdr-in"><div class="hdr-logo">🏠</div>'+
-    '<div class="hdr-txt"><h1>مصروف البيت</h1><p>دورة من 23 لـ 22 · بياناتك على جهازك</p></div>'+
+    '<div class="hdr-txt"><h1>مصروف البيت</h1><p>'+(cycleReady()?'دورة من '+cycleDay()+' لليوم اللي قبله':'اختار يوم بداية الدورة')+'</p></div>'+
     '<button type="button" class="hdr-btn" data-act="tab" data-tab="settings">⚙️ إعدادات</button></div>'+
-    '<div class="hdr-in" style="display:block">'+cycleBar()+'</div></header>';
+    (cycleReady()?'<div class="hdr-in" style="display:block">'+cycleBar()+'</div>':'')+'</header>';
 }
 function render(){
   var body='';
@@ -901,8 +918,12 @@ function render(){
     case 'settings': body=viewSettings(); break;
     default: body=viewHome();
   }
+  if(!cycleReady() && ['home','log','compare','bills','personal','sadaqa','extra','girls'].indexOf(UI.tab)>=0){
+    body = (UI.tab==='home' ? sec('الإيرادات والمصروفات', incomeCardsHTML()) : '') +
+      card('<div class="ie-h">خطوة أولى</div><p style="margin:6px 0 10px;font-size:13px;color:var(--ink2)">اختار يوم بداية الدورة الأول، وبعدها البرنامج يحسب مجاميع الدورة والنسب. مفيش حاجة بتتحسب قبل كده.</p><button type="button" class="btn sm" data-act="go-cycle-settings">اختار يوم البداية</button>');
+  }
   var html=headerHTML()+'<div class="wrap">'+tabsHTML()+body+
-    '<div class="foot">البيانات بتتحفظ على جهازك بس، ومفيش حاجة بتتبعت من الصفحة دي.<br>خد نسخة احتياطية من «الإعدادات» كل فترة.</div></div>'+
+    '<div class="foot">البيانات بتتحفظ على جهازك، وبتتزامن مع حسابك بعد تسجيل الدخول.<br>خد نسخة احتياطية من «الإعدادات» كل فترة.</div></div>'+
     tabbarHTML()+sheetHTML()+'<div class="toast" id="toast"><span></span></div>';
   var app=$('app'); app.innerHTML=html;
   if(UI.notice){ var sp=$('toast'); if(sp){ sp.querySelector('span').textContent=UI.notice; } }
@@ -936,14 +957,14 @@ function grandHTML(){
 function heroHTML(){
   var budget=num(S.settings.budget,0), total=cycleTotal(UI.cycle);
   var left=budget-total, pct=budget>0?Math.round(total/budget*100):0;
-  var shares=shareSpent(UI.cycle), wife=Math.min(num(S.settings.wifeShare,0),budget);
+  var shares=shareSpent(UI.cycle), wife=wifeShareOf(budget);
   var count=entriesOf(UI.cycle).length;
   var shareRows=[{nm:'حصتي',em:'🧑',orig:budget-wife,sp:shares.mine},{nm:'حصة الزوجة',em:'👩',orig:wife,sp:shares.wife}];
   return '<div class="hero"><div class="cap">مصروف البيت في الدورة</div>'+
     '<div class="big num">'+money(total)+'<small>ج.م</small></div>'+
-    '<div class="sub">من أصل '+money(budget)+' ج.م · '+esc(cycleLabel(UI.cycle))+'</div>'+
-    '<div class="stats"><div><span>المتبقي</span><b class="num">'+money(left)+'</b></div>'+
-      '<div><span>نسبة الصرف</span><b class="num">'+pct+'%</b></div>'+
+    '<div class="sub">'+(budget>0?'من أصل '+money(budget)+' ج.م · ':'')+esc(cycleLabel(UI.cycle))+'</div>'+
+    '<div class="stats"><div><span>المتبقي</span><b class="num">'+(budget>0?money(left):'—')+'</b></div>'+
+      '<div><span>نسبة الصرف</span><b class="num">'+(budget>0?pct+'%':'—')+'</b></div>'+
       '<div><span>عدد الحركات</span><b class="num">'+count+'</b></div></div>'+
     '<div class="bar'+(pct>100?' over':'')+'"><i style="width:'+Math.min(pct,100)+'%"></i></div>'+
     (budget>0?'<div class="split">إجمالي <b class="num">'+money(budget)+'</b> = حصتك <b class="num">'+money(budget-wife)+'</b> + حصة الزوجة <b class="num">'+money(wife)+'</b></div>':'')+
@@ -951,13 +972,13 @@ function heroHTML(){
     (UI.budgetOpen ? '<div class="bedit"><div class="inp"><input id="budget-in" type="text" inputmode="decimal" value="'+esc(String(budget||''))+'" aria-label="ميزانية الدورة"><button type="button" data-act="budget-save">حفظ</button></div>'+
       '<div class="hint">النسب: '+S.settings.cats.map(function(c){ return esc(c.name)+' '+c.pct+'%'; }).join(' · ')+'</div></div>':'')+
   '</div>'+
-  '<div class="shares" style="margin-top:10px">'+shareRows.map(function(sh){
+  (budget>0?'<div class="shares" style="margin-top:10px">'+shareRows.map(function(sh){
     var p2 = sh.orig>0 ? Math.round(sh.sp/sh.orig*100) : (sh.sp>0?101:0);
     var rem = sh.orig-sh.sp;
     return '<div class="share'+(p2>100?' over':'')+'"><div class="h"><span>'+sh.em+'</span><span>'+sh.nm+'</span><span class="tag">'+p2+'%</span></div>'+
       '<div class="figs"><span>الأصل <b class="num">'+money(sh.orig)+'</b></span><span>المصروف <b class="num">'+money(sh.sp)+'</b></span><span>المتبقي <b class="num">'+money(rem)+'</b></span></div>'+
       '<div class="bar"><i class="'+(p2>100?'over':'')+'" style="width:'+clamp(p2,0,100)+'%"></i></div></div>';
-  }).join('')+'</div>'+
+  }).join('')+'</div>':'')+
   '<div class="card" style="margin-top:10px"><div class="field" style="margin:0"><label for="wife-in">حصة الزوجة</label>'+
     '<div class="range"><input id="wife-in" type="text" inputmode="decimal" value="'+esc(String(S.settings.wifeShare||''))+'" data-enter="wife-save" data-blur="wife-save">'+
     '<button type="button" class="btn sm" data-act="wife-save">حفظ</button></div></div></div>';
@@ -966,13 +987,14 @@ function catsHTML(){
   var budget=num(S.settings.budget,0);
   return S.settings.cats.map(function(cat){
     var plan=planOf(cat), spent=catSpent(UI.cycle,cat.id), rem=plan-spent;
-    var p = plan>0 ? Math.round(spent/plan*100) : (spent>0?101:0);
-    var cls='cat'+(p>100?' over':p>=80?' warn':'');
+    var p = plan>0 ? Math.round(spent/plan*100) : 0;
+    var ap=num(S.settings.alertPct,0); var cls='cat'+(plan>0&&p>100?' over':(plan>0&&ap>0&&p>=ap)?' warn':'');
     var alert='';
-    if(p>100) alert='⚠️ تجاوزت الخطة بـ '+money(spent-plan)+' ج.م';
+    if(plan<=0) alert='';
+    else if(p>100) alert='⚠️ تجاوزت الخطة بـ '+money(spent-plan)+' ج.م';
     else if(p===100) alert='⚠️ وصلت للخطة بالظبط — مفيش متبقي';
-    else if(p>=80) alert='⚠️ قرّبت من الخطة — فاضل '+money(rem)+' ج.م بس';
-    return '<div class="'+cls+'"><div class="h"><span class="em">'+cat.em+'</span><span class="nm">'+esc(cat.name)+'</span><span class="tag">'+p+'%</span></div>'+
+    else if(ap>0 && p>=ap) alert='⚠️ قرّبت من الخطة — فاضل '+money(rem)+' ج.م بس';
+    return '<div class="'+cls+'"><div class="h"><span class="em">'+cat.em+'</span><span class="nm">'+esc(cat.name)+'</span><span class="tag">'+(plan>0?p+'%':'—')+'</span></div>'+
       '<div class="figs"><span>المخطط <b class="num">'+money(plan)+'</b></span><span>المصروف <b class="num">'+money(spent)+'</b></span><span>المتبقي <b class="num">'+money(rem)+'</b></span></div>'+
       '<div class="bar"><i class="'+(p>100?'over':p>=80?'warn':'')+'" style="width:'+clamp(p,0,100)+'%"></i></div>'+
       (alert?'<div class="alert">'+alert+'</div>':'')+'</div>';
@@ -981,7 +1003,7 @@ function catsHTML(){
 function viewHome(){
   var budget=num(S.settings.budget,0);
   var setup = budget<=0 ? card('<div class="ie-h">ابدأ</div><p style="margin:6px 0 10px;font-size:13px;color:var(--ink2)">حدد ميزانية البيت للدورة، وبعدها البرنامج يحسب لك خطة كل بند والنسب.</p>'+
-      '<div class="range"><input id="setup-budget" type="text" inputmode="decimal" placeholder="مثال: 6000" aria-label="ميزانية البيت"><button type="button" class="btn sm" data-act="budget-save-first">ابدأ</button></div>') : '';
+      '<div class="range"><input id="setup-budget" type="text" inputmode="decimal" placeholder="اكتب مبلغ الميزانية" aria-label="ميزانية البيت"><button type="button" class="btn sm" data-act="budget-save-first">ابدأ</button></div>') : '';
   return setup+
     sec('الإيرادات والمصروفات', incomeCardsHTML())+
     sec('إجمالي كل الأقسام', grandHTML())+
@@ -999,7 +1021,7 @@ function viewAdd(){
   var hint='اختار البند الأول.';
   if(cat){
     var plan=planOf(cat), spent=catSpent(UI.cycle,cat.id);
-    hint='المخطط '+money(plan)+' · المصروف '+money(spent)+' · المتبقي '+money(plan-spent)+' ج.م';
+    hint = cycleReady() ? ('المخطط '+money(plan)+' · المصروف '+money(spent)+' · المتبقي '+money(plan-spent)+' ج.م') : 'حدد يوم بداية الدورة من الإعدادات عشان يظهر المخطط والمصروف';
   }
   return sec(ed?'تعديل مصروف':'إضافة مصروف', card(
     field('البند','<div class="cats-pick">'+S.settings.cats.map(function(c){
@@ -1122,13 +1144,13 @@ function chartHTML(){
   if(series==='house'){
     var cs=allCycles().slice(0,6).reverse();
     labels=cs.map(cycleName); values=cs.map(cycleTotal); budget=num(S.settings.budget,0);
-    note='كل عمود دورة من 23 لـ 22 اللي بعدها. الخط المتقطع = الميزانية.';
+    note='كل عمود دورة من '+cycleDay()+' لليوم اللي قبله. الخط المتقطع = الميزانية.';
   } else {
     var months=[], ym=thisCycle();
     for(var k=0;k<6;k++){ months.unshift(ym); ym=shiftCycle(ym,-1); }
     labels=months.map(cycleName);
     values=months.map(function(m){ return series==='bills'?billTotal(m): series==='personal'?secTotal(S.personal,m):secTotal(S.sadaqa,m); });
-    note='كل عمود دورة من 23 لـ 22 اللي بعدها.';
+    note='كل عمود دورة من '+cycleDay()+' لليوم اللي قبله.';
   }
   var max=Math.max.apply(null,[budget].concat(values,[1]))*1.18;
   var W=340,H=180,padTop=28,padBottom=28,padX=6;
@@ -1417,10 +1439,14 @@ function viewGirls(){
 function viewSettings(){
   var st=S.settings, G=st.girls;
   var budgetCard=card(
-    field('ميزانية البيت في الدورة','<input id="set-budget" type="text" inputmode="decimal" value="'+esc(String(st.budget||''))+'">','إجمالي اللي بتصرفه البيت في الدورة من 23 لـ 22')+
-    field('حصة الزوجة','<input id="set-wife" type="text" inputmode="decimal" value="'+esc(String(st.wifeShare||''))+'">','من نفس الميزانية — الباقي حصتك')+
+    field('ميزانية البيت في الدورة','<input id="set-budget" type="text" inputmode="decimal" value="'+esc(String(st.budget||''))+'">',(cycleReady()?'إجمالي اللي بتصرفه البيت في الدورة من '+cycleDay()+' لليوم اللي قبله':'إجمالي اللي بتصرفه البيت في الدورة'))+
+    field('حصة الزوجة (مبلغ)','<input id="set-wife" type="text" inputmode="decimal" value="'+esc(String(st.wifeShare||''))+'">','من نفس الميزانية — الباقي حصتك')+
+    field('حصة الزوجة (%)','<input id="set-wifepct" type="text" inputmode="decimal" value="'+esc(String(st.wifePct||''))+'">','لو كتبت نسبة، هي اللي تتحسب بدل المبلغ')+
+    field('نسبة التنبيه (%)','<input id="set-alertpct" type="text" inputmode="decimal" value="'+esc(String(st.alertPct||''))+'">','لما صرف البند يوصل النسبة دي من خطته يظهر تنبيه. سيبه فاضي لو مش عايز تنبيهات')+
     field('الإيراد الثابت','<input id="set-fixed" type="text" inputmode="decimal" value="'+esc(String(S.income.fixed||''))+'">')+
     field('الحوافز الافتراضية (لكل دورة)','<input id="set-var" type="text" inputmode="decimal" value="'+esc(String(st.incomeVar||''))+'">','تتعدل من الرئيسية لأي دورة لوحدها')+
+    field('يوم بداية الدورة','<input id="set-cycleday" type="number" min="1" max="31" step="1" value="'+esc(st.cycleDay?String(st.cycleDay):'')+'" placeholder="يوم البداية">','الدورة من يوم كذا لليوم اللي قبله في الشهر اللي بعده. لو اليوم مش موجود في الشهر (زي 31 في أبريل) بنستخدم آخر يوم فيه. سيبه فاضي لو لسه مش قررت.')+
+    '<button type="button" class="btn ghost sm" data-act="set-cycleday" style="margin-bottom:10px">حفظ يوم البداية</button>'+
     '<button type="button" class="btn" data-act="set-budget">حفظ</button>');
   var catsCard=card(
     '<p class="note" style="margin-top:0">نسب توزيع ميزانية البيت على البنود. مجموعها لازم 100%.</p>'+
@@ -1431,13 +1457,14 @@ function viewSettings(){
     '<div class="hintline" id="pct-sum">المجموع: '+st.cats.reduce(function(a,c){ return a+num(c.pct,0); },0)+'%</div>'+
     '<button type="button" class="btn" data-act="set-pcts">حفظ النسب</button>');
   var billsCard=card(
-    '<p class="note" style="margin-top:0">الفواتير اللي بتتابعها كل شهر. «مبلغ ثابت» بيتسجل تلقائي كمستحق كل دورة (زي الإيجار) — سيبه صفر لو المبلغ بيتغير.</p>'+
+    '<p class="note" style="margin-top:0">الفواتير اللي بتتابعها كل شهر. «مبلغ ثابت» بيتسجل تلقائي كمستحق كل دورة (زي الإيجار) — سيبه فاضي لو المبلغ بيتغير. «يتكرر من» أول دورة يبدأ منها الاستحقاق التلقائي.</p>'+
     st.bills.map(function(b,i){
       return '<div class="setrow" style="border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:8px">'+
         '<span style="width:24px">'+b.em+'</span>'+
         '<input id="bill-name-'+i+'" type="text" style="flex:2" value="'+esc(b.name)+'" aria-label="اسم الفاتورة">'+
         '<input id="bill-fixed-'+i+'" type="text" inputmode="decimal" style="width:100px;text-align:center" value="'+esc(String(b.fixed||''))+'" placeholder="ثابت" aria-label="مبلغ ثابت">'+
-        '<input id="bill-day-'+i+'" type="text" inputmode="numeric" style="width:64px;text-align:center" value="'+esc(String(b.day||''))+'" placeholder="يوم" aria-label="يوم الاستحقاق">'+
+        '<input id="bill-day-'+i+'" type="text" inputmode="numeric" style="width:58px;text-align:center" value="'+esc(String(b.day||''))+'" placeholder="يوم" aria-label="يوم الاستحقاق">'+
+        '<input id="bill-from-'+i+'" type="date" style="width:118px;font-size:11px" value="'+esc(b.from||'')+'" aria-label="يتكرر من">'+
         '<button type="button" class="del" data-act="bill-remove" data-i="'+i+'" aria-label="حذف الفاتورة">×</button></div>';
     }).join('')+
     '<div class="rowbtns"><button type="button" class="btn sm" data-act="set-bills">حفظ الفواتير</button>'+
@@ -1677,11 +1704,21 @@ function handleAct(act, d){
     case 'school-del': if(askConfirm(d.id)){ S.girls.items=S.girls.items.filter(function(x){ return x.id!==d.id; }); saveState(); render(); toast('اتحذف'); } return;
     case 'set-budget': {
       var sb=parseAmount(val('set-budget')), sw2=parseAmount(val('set-wife')), sf=parseAmount(val('set-fixed')), sv=parseAmount(val('set-var'));
+      var wp=parseAmount(val('set-wifepct')), ap2=parseAmount(val('set-alertpct'));
+      S.settings.wifePct=isFinite(wp)?clamp(wp,0,100):0;
+      S.settings.alertPct=isFinite(ap2)?clamp(ap2,0,100):0;
       S.settings.budget=Math.max(0,Math.round(sb||0));
       S.settings.wifeShare=Math.max(0,Math.round(sw2||0));
       S.income.fixed=Math.max(0,Math.round(sf||0));
       S.settings.incomeVar=Math.max(0,Math.round(sv||0));
       saveState(); render(); toast('اتحفظ'); return;
+    }
+    case 'go-cycle-settings': UI.tab='settings'; render(); return;
+    case 'set-cycleday': {
+      var raw0=String(val('set-cycleday')||'').trim(), cd0=raw0===''?0:Math.round(parseAmount(raw0));
+      if(raw0!=='' && !(cd0>=1 && cd0<=31)){ toast('اكتب يوم من 1 لـ 31، أو سيبه فاضي'); return; }
+      S.settings.cycleDay=cd0; UI.cycle=thisCycle(); saveState(); render();
+      toast(cd0?('الدورة بقت من يوم '+cd0+' لليوم اللي قبله'):'يوم البداية اتفضى — اختاره لما تحب'); return;
     }
     case 'set-pcts': {
       var sum=0, cats=S.settings.cats.map(function(c,i){
@@ -1693,7 +1730,7 @@ function handleAct(act, d){
     case 'set-bills': {
       var bills=S.settings.bills.map(function(b,i){
         var nm2=val('bill-name-'+i).trim()||b.name, fx=parseAmount(val('bill-fixed-'+i)), dy=parseAmount(val('bill-day-'+i));
-        return { id:b.id,name:nm2,em:b.em,fixed:isFinite(fx)?Math.max(0,fx):0,day:isFinite(dy)?clamp(dy,0,28):0,from:b.from };
+        var frm=val('bill-from-'+i); return { id:b.id,name:nm2,em:b.em,fixed:isFinite(fx)?Math.max(0,fx):0,day:isFinite(dy)?clamp(dy,0,28):0,from:isDateStr(frm)?frm:'' };
       });
       S.settings.bills=bills; saveState(); render(); toast('الفواتير اتحفظت'); return;
     }

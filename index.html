@@ -647,8 +647,9 @@ function girlEntryLabel(c){
 /* الإجماليات */
 function incomeOf(cs){
   var fixed = num(S.income.fixed,0);
-  var v = (S.income.inc[cs]!==undefined && S.income.inc[cs]!==null) ? num(S.income.inc[cs],0) : num(S.settings.incomeVar,0);
-  return { fixed:fixed, variable:v, total:fixed+v };
+  var own = S.income.inc[cs];
+  var v = (own===undefined || own===null || own==='') ? null : num(own,0);
+  return { fixed:fixed, variable:v, total:fixed+(v===null?0:v) };
 }
 function expensesOf(cs){
   return cycleTotal(cs) + billPaid(cs) + secInCycle(S.personal,cs) + secInCycle(S.sadaqa,cs) + girlsPaid(cs) + secInCycle(S.extra,cs);
@@ -937,7 +938,8 @@ function incomeCardsHTML(){
   return '<div class="ie">'+
     '<div class="ie-card in"><div class="ie-h">الإيرادات</div><div class="ie-big num">'+money(inc.total)+'<small>ج.م</small></div>'+
       '<div class="ie-row"><label for="inc-fixed">ثابت</label><input id="inc-fixed" type="text" inputmode="decimal" value="'+esc(String(inc.fixed))+'" data-enter="income-fixed" data-blur="income-fixed"></div>'+
-      '<div class="ie-row"><label for="inc-var">حوافز (متغيرة)</label><input id="inc-var" type="text" inputmode="decimal" value="'+esc(String(inc.variable))+'" data-enter="income-var" data-blur="income-var"></div>'+
+      '<div class="ie-row"><label for="inc-var">حوافز (متغيرة)</label><input id="inc-var" type="text" inputmode="decimal" placeholder="—" value="'+(inc.variable===null?'':esc(String(inc.variable)))+'" data-enter="income-var" data-blur="income-var"></div>'+
+      '<div class="ie-note">الحوافز دي لـ'+esc(cycleName(cs))+' بس — كل دورة ليها رقمها. الثابت واحد لكل الدورات.</div>'+
     '</div>'+
     '<div class="ie-card out"><div class="ie-h">المصروفات</div><div class="ie-big num">'+money(exp)+'<small>ج.م</small></div>'+
       '<div class="ie-note">مجموع كل البنود (بيت، فواتير، شخصي، صدقة، البنات، استثنائي) المدفوع فعلاً</div></div>'+
@@ -1443,8 +1445,7 @@ function viewSettings(){
     field('حصة الزوجة (مبلغ)','<input id="set-wife" type="text" inputmode="decimal" value="'+esc(String(st.wifeShare||''))+'">','من نفس الميزانية — الباقي حصتك')+
     field('حصة الزوجة (%)','<input id="set-wifepct" type="text" inputmode="decimal" value="'+esc(String(st.wifePct||''))+'">','لو كتبت نسبة، هي اللي تتحسب بدل المبلغ')+
     field('نسبة التنبيه (%)','<input id="set-alertpct" type="text" inputmode="decimal" value="'+esc(String(st.alertPct||''))+'">','لما صرف البند يوصل النسبة دي من خطته يظهر تنبيه. سيبه فاضي لو مش عايز تنبيهات')+
-    field('الإيراد الثابت','<input id="set-fixed" type="text" inputmode="decimal" value="'+esc(String(S.income.fixed||''))+'">')+
-    field('الحوافز الافتراضية (لكل دورة)','<input id="set-var" type="text" inputmode="decimal" value="'+esc(String(st.incomeVar||''))+'">','تتعدل من الرئيسية لأي دورة لوحدها')+
+    field('الإيراد الثابت','<input id="set-fixed" type="text" inputmode="decimal" value="'+esc(String(S.income.fixed||''))+'">','واحد لكل الدورات — الحوافز بتتكتب من الرئيسية لكل دورة لوحدها')+
     field('يوم بداية الدورة','<input id="set-cycleday" type="number" min="1" max="31" step="1" value="'+esc(st.cycleDay?String(st.cycleDay):'')+'" placeholder="يوم البداية">','الدورة من يوم كذا لليوم اللي قبله في الشهر اللي بعده. لو اليوم مش موجود في الشهر (زي 31 في أبريل) بنستخدم آخر يوم فيه. سيبه فاضي لو لسه مش قررت.')+
     '<button type="button" class="btn ghost sm" data-act="set-cycleday" style="margin-bottom:10px">حفظ يوم البداية</button>'+
     '<button type="button" class="btn" data-act="set-budget">حفظ</button>');
@@ -1514,6 +1515,7 @@ function readFileText(file, cb){
 }
 function handleAct(act, d){
   var cs=UI.cycle;
+  var quiet=!!(d && d.quiet);
   switch(act){
     case 'tab': goTab(d.tab); return;
     case 'sheet': UI.sheet=true; render(); return;
@@ -1538,17 +1540,23 @@ function handleAct(act, d){
     case 'wife-save': {
       var w=parseAmount(val('wife-in'));
       if(!(w>=0)){ toast('اكتب رقم صحيح'); return; }
-      S.settings.wifeShare=Math.min(Math.round(w), num(S.settings.budget,0)); saveState(); render(); toast('حصة الزوجة اتحفظت'); return;
+      S.settings.wifeShare=Math.min(Math.round(w), num(S.settings.budget,0)); saveState(); if(!quiet) render(); toast('حصة الزوجة اتحفظت'); return;
     }
     case 'income-fixed': {
       var f=parseAmount(val('inc-fixed'));
       if(!(f>=0)){ toast('اكتب رقم صحيح'); return; }
-      S.income.fixed=Math.round(f); saveState(); render(); toast('الإيراد الثابت اتحفظ'); return;
+      S.income.fixed=Math.round(f); saveState(); if(!quiet) render(); toast('الإيراد الثابت اتحفظ'); return;
     }
     case 'income-var': {
-      var vv=parseAmount(val('inc-var'));
+      var rawVar=String(val('inc-var')||'').trim();
+      if(rawVar===''){
+        delete S.income.inc[cs]; saveState(); if(!quiet) render();
+        toast('حوافز '+cycleName(cs)+' اتفضت'); return;
+      }
+      var vv=parseAmount(rawVar);
       if(!(vv>=0)){ toast('اكتب رقم صحيح'); return; }
-      S.income.inc[cs]=Math.round(vv); saveState(); render(); toast('حوافز الدورة اتحفظت'); return;
+      S.income.inc[cs]=Math.round(vv); saveState(); if(!quiet) render();
+      toast('حوافز '+cycleName(cs)+' اتحفظت'); return;
     }
     case 'pickcat': UI.addCat=d.cat; render(); return;
     case 'share': UI.addShare=+d.v; render(); return;
@@ -1703,14 +1711,13 @@ function handleAct(act, d){
     }
     case 'school-del': if(askConfirm(d.id)){ S.girls.items=S.girls.items.filter(function(x){ return x.id!==d.id; }); saveState(); render(); toast('اتحذف'); } return;
     case 'set-budget': {
-      var sb=parseAmount(val('set-budget')), sw2=parseAmount(val('set-wife')), sf=parseAmount(val('set-fixed')), sv=parseAmount(val('set-var'));
+      var sb=parseAmount(val('set-budget')), sw2=parseAmount(val('set-wife')), sf=parseAmount(val('set-fixed'));
       var wp=parseAmount(val('set-wifepct')), ap2=parseAmount(val('set-alertpct'));
       S.settings.wifePct=isFinite(wp)?clamp(wp,0,100):0;
       S.settings.alertPct=isFinite(ap2)?clamp(ap2,0,100):0;
       S.settings.budget=Math.max(0,Math.round(sb||0));
       S.settings.wifeShare=Math.max(0,Math.round(sw2||0));
       S.income.fixed=Math.max(0,Math.round(sf||0));
-      S.settings.incomeVar=Math.max(0,Math.round(sv||0));
       saveState(); render(); toast('اتحفظ'); return;
     }
     case 'go-cycle-settings': UI.tab='settings'; render(); return;
@@ -1832,9 +1839,21 @@ document.addEventListener('keydown', function(ev){
   var el=ev.target, k=el.getAttribute&&(el.getAttribute('data-enter')||el.getAttribute('data-blur'));
   if(k && ev.key==='Enter'){ ev.preventDefault(); handleAct(k,{}); }
 }, false);
+/* بنعرف لو الضغطة الجاية على زرار، عشان الحفظ ما يلغيش الضغطة (إعادة الرسم بتشيل الزرار) */
+var pointerActEl = null;
+document.addEventListener('mousedown', function(ev){
+  pointerActEl = null;
+  var el = ev.target;
+  while(el && el!==document.body){
+    if(el.getAttribute && el.getAttribute('data-act')){ pointerActEl = el; return; }
+    el = el.parentNode;
+  }
+}, true);
 document.addEventListener('blur', function(ev){
   var el=ev.target, k=el.getAttribute&&el.getAttribute('data-blur');
-  if(k){ handleAct(k,{}); }
+  if(!k) return;
+  var actEl = pointerActEl; pointerActEl = null;
+  handleAct(k, actEl ? { quiet:true } : {});
 }, true);
 document.addEventListener('input', function(ev){
   var el=ev.target;

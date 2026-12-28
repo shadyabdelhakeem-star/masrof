@@ -1040,7 +1040,7 @@ function heroHTML(){
       (pl.advTotal>0?'<span>تحت الحساب <b class="num">'+money(pl.advLeft)+'</b></span>':'')+'</div>'+
       '<div class="bar"><i class="'+(p2>100?'over':'')+'" style="width:'+clamp(p2,0,100)+'%"></i></div></div>';
   }).join('')+'</div>':'')+
-  (budget>0?'<div class="card" style="margin-top:10px"><div class="advhead">💳 تحت الحساب <span>دفعة مقدمة تتخصم من الحصة</span></div>'+
+  (budget>0?'<div class="card" id="adv-card" style="margin-top:10px"><div class="advhead">💳 تحت الحساب <span>دفعة مقدمة تتخصم من الحصة</span></div>'+
     shareRows.map(function(sh){
       var pl=sh.pl, open=UI.advOpen===sh.sh;
       return '<div class="advrow"><div class="advlbl">'+sh.em+' '+esc(sh.nm)+'</div>'+
@@ -1628,7 +1628,16 @@ function handleAct(act, d){
       S.income.inc[cs]=Math.round(vv); saveState(); if(!quiet) render();
       toast('حوافز '+cycleName(cs)+' اتحفظت'); return;
     }
-    case 'adv-open': { var ash=+d.sh; UI.advOpen = (UI.advOpen===ash?null:ash); render(); setTimeout(function(){ var el=$('adv-in-'+ash); if(el) el.focus(); },30); return; }
+    case 'adv-open': {
+      var ash=+d.sh; if(ash!==0 && ash!==1) ash=0;
+      UI.advOpen = (UI.advOpen===ash?null:ash); render();
+      setTimeout(function(){
+        var el=$('adv-in-'+ash);
+        if(el){ try{ el.scrollIntoView({block:'center'}); }catch(e){ el.scrollIntoView(); } el.focus(); }
+        else { var c=$('adv-card'); if(c){ try{ c.scrollIntoView({block:'center'}); }catch(e){ c.scrollIntoView(); } } }
+      },60);
+      return;
+    }
     case 'adv-save': {
       var sh2 = (d.sh!==undefined && d.sh!==null) ? (+d.sh) : UI.advOpen;
       if(sh2!==0 && sh2!==1) sh2=0;
@@ -1637,13 +1646,16 @@ function handleAct(act, d){
       var _aday=todayISO();
       S.advances.push({ id:uid('v'), a:Math.round(av*100)/100, d:_aday, t:Date.now(), w:sh2, n:'' });
       saveState(); UI.advOpen=null; render();
+      setTimeout(function(){ var c=$('adv-card'); if(c){ try{ c.scrollIntoView({block:'center'}); }catch(e){} } },60);
       if(!quiet) toast('اتسجل تحت الحساب: '+money(av)+' ج.م على '+(sh2===1?'حصة الزوجة':'حصتك'));
       return;
     }
     case 'adv-del': {
       var aid=d.id;
       S.advances = (S.advances||[]).filter(function(v){ return v.id!==aid; });
-      saveState(); render(); toast('الدفعة اتمسحت'); return;
+      saveState(); render();
+      setTimeout(function(){ var c=$('adv-card'); if(c){ try{ c.scrollIntoView({block:'center'}); }catch(e){} } },60);
+      toast('الدفعة اتمسحت'); return;
     }
     case 'pickcat': UI.addCat=d.cat; render(); return;
     case 'share': UI.addShare=+d.v; render(); return;
@@ -1903,7 +1915,7 @@ document.addEventListener('click', function(ev){
       if(act==='close-sheet' && ev.target.closest && ev.target.closest('[data-stop]')) return;
       ev.preventDefault();
       handleAct(act, { dir:el.getAttribute('data-dir'), tab:el.getAttribute('data-tab'), cat:el.getAttribute('data-cat'),
-        v:el.getAttribute('data-v'), id:el.getAttribute('data-id'), d:el.getAttribute('data-d'), g:el.getAttribute('data-g'),
+        v:el.getAttribute('data-v'), id:el.getAttribute('data-id'), d:el.getAttribute('data-d'), g:el.getAttribute('data-g'), sh:el.getAttribute('data-sh'),
         wd:el.getAttribute('data-wd'), i:el.getAttribute('data-i') });
       return;
     }

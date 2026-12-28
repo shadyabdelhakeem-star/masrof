@@ -179,6 +179,17 @@ input.amount{font-size:22px;font-weight:800;text-align:center;padding:12px}
 .iconbtn.w{background:#fff7ed;border-color:#fdba74}
 .iconbtn.confirm{background:var(--danger);color:#fff;border-color:var(--danger);font-size:10.5px;font-weight:800;width:auto;padding:0 8px}
 .wbadge{font-size:10.5px;font-weight:800;background:#fff7ed;color:#b45309;border:1px solid #fed7aa;border-radius:99px;padding:1px 7px}
+.wbadge.adv{background:#eef2ff;color:#3730a3;border-color:#c7d2fe}
+.advhead{font-size:13px;font-weight:800;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.advhead span{font-size:11px;font-weight:600;color:var(--ink3)}
+.advrow{border-top:1px solid var(--line2);padding-top:9px;margin-top:9px}
+.advrow:first-of-type{border-top:0;padding-top:0;margin-top:4px}
+.advlbl{font-size:12.5px;font-weight:800}
+.advfigs{font-size:11.5px;color:var(--ink3);margin-top:4px}
+.advfigs b{color:var(--ink);font-weight:800}
+.advin{display:flex;gap:8px;margin-top:8px}
+.advin input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:#fff}
+.advacts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 .empty{background:#fff;border:1px dashed var(--line);border-radius:var(--r);padding:22px 16px;text-align:center;color:var(--ink3);font-size:13px}
 .empty .big{display:block;font-size:26px;margin-bottom:6px}
 .lsum{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:var(--soft2);border:1px solid #cceee7;border-radius:var(--r2);padding:10px 12px;margin-bottom:10px;font-size:12.5px;color:var(--ink2)}
@@ -370,7 +381,8 @@ function defaultState(){
     personal: [], sadaqa: [], extra: [],
     girls: { v:2, occ:{}, platform:{}, items:[], daily:[], m:{}, books:[] },
     income: { fixed:0, inc:{} },
-    carry: {}
+    carry: {},
+    advances: []
   };
 }
 
@@ -400,6 +412,16 @@ function normEntry(e){
 function normSec(list){
   var out=[]; if(!Array.isArray(list)) return out;
   list.forEach(function(e){ var x=normEntry(e); if(x) out.push(x); });
+  return out;
+}
+function normAdv(v){
+  if(!v || typeof v!=='object') return null;
+  var d = isDateStr(v.d) ? String(v.d) : todayISO();
+  return { id:String(v.id||uid('v')), a:Math.max(0,num(v.a,0)), d:d, t:num(v.t,0)||Date.now(), w:v.w===1?1:0, n:String(v.n||'') };
+}
+function normAdvList(list){
+  var out=[]; if(!Array.isArray(list)) return out;
+  list.forEach(function(v){ var x=normAdv(v); if(x && x.a>0) out.push(x); });
   return out;
 }
 function normBillRec(r){
@@ -463,6 +485,7 @@ function normState(raw){
   s.personal = normSec(raw.personal);
   s.sadaqa = normSec(raw.sadaqa);
   s.extra = normSec(raw.extra);
+  s.advances = normAdvList(raw.advances);
   s.girls = normGirls(raw.girls);
   if(raw.income && typeof raw.income==='object'){
     s.income.fixed = Math.max(0, num(raw.income.fixed,0));
@@ -484,7 +507,8 @@ function normState(raw){
 var S = null;
 var UI = { tab:'home', cycle:thisCycle(), editing:null, log:{scope:'cycle',day:todayISO(),cat:'all',min:'',max:''},
            compare:{series:'house', csv:false}, notice:'', sheet:false, addCat:null, addShare:0,
-           billEdit:null, secEdit:null, girlsEdit:null, dailyEdit:null, settingsPart:'budget', confirm:null };
+           billEdit:null, secEdit:null, girlsEdit:null, dailyEdit:null, settingsPart:'budget', confirm:null,
+           advOpen:null, advCover:null };
 
 function loadState(){
   try{
@@ -544,6 +568,39 @@ function shareSpent(cycle){
   S.entries.forEach(function(e){ if(cycleStartOf(e.d)===cycle && e.w===1) w+=num(e.a,0); });
   var tot=cycleTotal(cycle);
   return { wife:w, mine:tot-w };
+}
+/* ===== تحت الحساب: دفعة مقدمة تتخصم من الحصة ===== */
+function advsOf(cycle, share){
+  return (S.advances||[]).filter(function(v){ return cycleStartOf(v.d)===cycle && (v.w===1?1:0)===(share===1?1:0); })
+    .sort(function(a,b){ return (num(a.t,0)||0)-(num(b.t,0)||0); });
+}
+function sharePlan(cycle, share){
+  var sh = share===1?1:0;
+  var advs = advsOf(cycle, sh).map(function(v){ return { id:v.id, a:num(v.a,0), left:num(v.a,0), t:num(v.t,0)||0 }; });
+  var ents = S.entries.filter(function(e){ return cycleStartOf(e.d)===cycle && (e.w===1?1:0)===sh; })
+    .sort(function(a,b){ return (num(a.t,0)||0)-(num(b.t,0)||0); });
+  var coveredMap={}, covered=0, direct=0;
+  ents.forEach(function(e){
+    var amt=num(e.a,0), took=0;
+    for(var i=0;i<advs.length && amt>0;i++){
+      var v=advs[i];
+      if(v.left<=0) continue;
+      if(v.t > (num(e.t,0)||0)) continue;
+      var take=Math.min(v.left, amt);
+      v.left-=take; amt-=take; took+=take;
+    }
+    if(took>0){ coveredMap[e.id]=took; covered+=took; }
+    direct+=amt;
+  });
+  var advTotal=0, advLeft=0;
+  advs.forEach(function(v){ advTotal+=v.a; advLeft+=v.left; });
+  return { advTotal:advTotal, advLeft:advLeft, covered:covered, coveredMap:coveredMap, direct:direct, spent:covered+direct, advs:advs };
+}
+function advCoverMap(cycle){
+  var m={}, a=sharePlan(cycle,0).coveredMap, b=sharePlan(cycle,1).coveredMap;
+  Object.keys(a).forEach(function(k){ m[k]=a[k]; });
+  Object.keys(b).forEach(function(k){ m[k]=b[k]; });
+  return m;
 }
 function allCycles(){
   var set={};
@@ -731,7 +788,7 @@ function exportObj(){
     app:'masrof', kind:'data', v:2, at:new Date().toISOString(),
     settings:S.settings, entries:S.entries, bills:S.bills,
     personal:S.personal, sadaqa:S.sadaqa, girls:S.girls, extra:S.extra,
-    income:S.income, carry:S.carry
+    income:S.income, carry:S.carry, advances:S.advances
   };
 }
 function exportText(){ return JSON.stringify(exportObj(), null, 1); }
@@ -959,9 +1016,9 @@ function grandHTML(){
 function heroHTML(){
   var budget=num(S.settings.budget,0), total=cycleTotal(UI.cycle);
   var left=budget-total, pct=budget>0?Math.round(total/budget*100):0;
-  var shares=shareSpent(UI.cycle), wife=wifeShareOf(budget);
+  var wife=wifeShareOf(budget);
   var count=entriesOf(UI.cycle).length;
-  var shareRows=[{nm:'حصتي',em:'🧑',orig:budget-wife,sp:shares.mine},{nm:'حصة الزوجة',em:'👩',orig:wife,sp:shares.wife}];
+  var shareRows=[{nm:'حصتي',em:'🧑',orig:budget-wife,pl:sharePlan(UI.cycle,0),sh:0},{nm:'حصة الزوجة',em:'👩',orig:wife,pl:sharePlan(UI.cycle,1),sh:1}];
   return '<div class="hero"><div class="cap">مصروف البيت في الدورة</div>'+
     '<div class="big num">'+money(total)+'<small>ج.م</small></div>'+
     '<div class="sub">'+(budget>0?'من أصل '+money(budget)+' ج.م · ':'')+esc(cycleLabel(UI.cycle))+'</div>'+
@@ -975,12 +1032,24 @@ function heroHTML(){
       '<div class="hint">النسب: '+S.settings.cats.map(function(c){ return esc(c.name)+' '+c.pct+'%'; }).join(' · ')+'</div></div>':'')+
   '</div>'+
   (budget>0?'<div class="shares" style="margin-top:10px">'+shareRows.map(function(sh){
-    var p2 = sh.orig>0 ? Math.round(sh.sp/sh.orig*100) : (sh.sp>0?101:0);
-    var rem = sh.orig-sh.sp;
+    var pl=sh.pl, committed=pl.advTotal+pl.direct;
+    var p2 = sh.orig>0 ? Math.round(committed/sh.orig*100) : (committed>0?101:0);
+    var rem = sh.orig-committed;
     return '<div class="share'+(p2>100?' over':'')+'"><div class="h"><span>'+sh.em+'</span><span>'+sh.nm+'</span><span class="tag">'+p2+'%</span></div>'+
-      '<div class="figs"><span>الأصل <b class="num">'+money(sh.orig)+'</b></span><span>المصروف <b class="num">'+money(sh.sp)+'</b></span><span>المتبقي <b class="num">'+money(rem)+'</b></span></div>'+
+      '<div class="figs"><span>الأصل <b class="num">'+money(sh.orig)+'</b></span><span>المصروف <b class="num">'+money(pl.spent)+'</b></span><span>المتبقي <b class="num">'+money(rem)+'</b></span>'+
+      (pl.advTotal>0?'<span>تحت الحساب <b class="num">'+money(pl.advLeft)+'</b></span>':'')+'</div>'+
       '<div class="bar"><i class="'+(p2>100?'over':'')+'" style="width:'+clamp(p2,0,100)+'%"></i></div></div>';
   }).join('')+'</div>':'')+
+  (budget>0?'<div class="card" style="margin-top:10px"><div class="advhead">💳 تحت الحساب <span>دفعة مقدمة تتخصم من الحصة</span></div>'+
+    shareRows.map(function(sh){
+      var pl=sh.pl, open=UI.advOpen===sh.sh;
+      return '<div class="advrow"><div class="advlbl">'+sh.em+' '+esc(sh.nm)+'</div>'+
+        '<div class="advfigs">أضفت <b class="num">'+money(pl.advTotal)+'</b> · اتصرف <b class="num">'+money(pl.covered)+'</b> · فاضل <b class="num">'+money(pl.advLeft)+'</b></div>'+
+        (open?'<div class="advin"><input id="adv-in-'+sh.sh+'" type="text" inputmode="decimal" placeholder="المبلغ" data-enter="adv-save" data-blur="adv-save"><button type="button" class="btn sm" data-act="adv-save" data-sh="'+sh.sh+'">حفظ</button></div>':'')+
+        '<div class="advacts"><button type="button" class="btn sm" data-act="adv-open" data-sh="'+sh.sh+'">'+(open?'إلغاء':'أضف مبلغ')+'</button>'+
+          (pl.advs.length?'<button type="button" class="b2" data-act="adv-del" data-id="'+pl.advs[pl.advs.length-1].id+'">امسح آخر دفعة</button>':'')+
+        '</div></div>';
+    }).join('')+'</div>':'')+
   '<div class="card" style="margin-top:10px"><div class="field" style="margin:0"><label for="wife-in">حصة الزوجة</label>'+
     '<div class="range"><input id="wife-in" type="text" inputmode="decimal" value="'+esc(String(S.settings.wifeShare||''))+'" data-enter="wife-save" data-blur="wife-save">'+
     '<button type="button" class="btn sm" data-act="wife-save">حفظ</button></div></div></div>';
@@ -1073,6 +1142,7 @@ function logFilter(){
            r:r, hasMin:hasMin, hasMax:hasMax, min:min, max:max };
 }
 function viewLog(){
+  UI.advCover = advCoverMap(UI.cycle);
   var L=UI.log, f=logFilter();
   var houseTotal=f.house.reduce(function(t,e){ return t+num(e.a,0); },0);
   var billSum=f.bills.reduce(function(t,r){ return t+r.a; },0);
@@ -1108,7 +1178,7 @@ function viewLog(){
     byDate[d].forEach(function(e){
       var cat=catById(e.c);
       listHTML+='<div class="entry"><div class="em">'+(cat?cat.em:'•')+'</div><div class="mid"><div class="t">'+esc(cat?cat.name:'—')+
-        (e.w===1?'<span class="wbadge">حصة الزوجة</span>':'')+'</div>'+(e.n?'<div class="n">'+esc(e.n)+'</div>':'')+'</div>'+
+        (e.w===1?'<span class="wbadge">حصة الزوجة</span>':'')+((UI.advCover&&UI.advCover[e.id])?'<span class="wbadge adv">تحت الحساب</span>':'')+'</div>'+(e.n?'<div class="n">'+esc(e.n)+'</div>':'')+'</div>'+
         '<div class="amt num">'+money(e.a)+' <span class="unit">ج.م</span></div>'+
         '<div class="acts"><button type="button" class="iconbtn '+(e.w===1?'w':'')+'" data-act="toggle-share" data-id="'+e.id+'" aria-label="الخصم من" title="'+(e.w===1?'من حصة الزوجة — اضغط ترجعه لحصتك':'من حصتك — اضغط تنقله لحصة الزوجة')+'">'+(e.w===1?'👩':'🧑')+'</button>'+
         '<button type="button" class="iconbtn" data-act="edit-entry" data-id="'+e.id+'" aria-label="تعديل">✏️</button>'+
@@ -1558,6 +1628,23 @@ function handleAct(act, d){
       S.income.inc[cs]=Math.round(vv); saveState(); if(!quiet) render();
       toast('حوافز '+cycleName(cs)+' اتحفظت'); return;
     }
+    case 'adv-open': { var ash=+d.sh; UI.advOpen = (UI.advOpen===ash?null:ash); render(); setTimeout(function(){ var el=$('adv-in-'+ash); if(el) el.focus(); },30); return; }
+    case 'adv-save': {
+      var sh2 = (d.sh!==undefined && d.sh!==null) ? (+d.sh) : UI.advOpen;
+      if(sh2!==0 && sh2!==1) sh2=0;
+      var av=parseAmount(val('adv-in-'+sh2));
+      if(!(av>0)){ if(quiet){ UI.advOpen=null; render(); } else { toast('اكتب مبلغ أكبر من صفر'); } return; }
+      var _aday=todayISO();
+      S.advances.push({ id:uid('v'), a:Math.round(av*100)/100, d:_aday, t:Date.now(), w:sh2, n:'' });
+      saveState(); UI.advOpen=null; render();
+      if(!quiet) toast('اتسجل تحت الحساب: '+money(av)+' ج.م على '+(sh2===1?'حصة الزوجة':'حصتك'));
+      return;
+    }
+    case 'adv-del': {
+      var aid=d.id;
+      S.advances = (S.advances||[]).filter(function(v){ return v.id!==aid; });
+      saveState(); render(); toast('الدفعة اتمسحت'); return;
+    }
     case 'pickcat': UI.addCat=d.cat; render(); return;
     case 'share': UI.addShare=+d.v; render(); return;
     case 'save-entry': {
@@ -1573,6 +1660,11 @@ function handleAct(act, d){
       UI.editing=null; UI.addCat=null; UI.addShare=0;
       S.entries.sort(function(a,b){ return a.d<b.d?1:-1; });
       saveState(); UI.cycle=cycleStartOf(dt); UI.tab='home'; render();
+      var _pl=sharePlan(cycleStartOf(dt), entry.w===1?1:0), _cov=_pl.coveredMap[entry.id]||0;
+      if(_cov>0 && _cov<entry.a){
+        toast('⚠️ الباقي في تحت الحساب كان '+money(_cov)+' ج.م — الفرق '+money(entry.a-_cov)+' ج.م اتحسب على '+(entry.w===1?'حصة الزوجة':'حصتك'));
+        return;
+      }
       toast(wasEdit?'التعديل اتحفظ':'المصروف اتسجل'); return;
     }
     case 'cancel-edit': UI.editing=null; UI.tab='log'; render(); return;
